@@ -1,0 +1,84 @@
+-- Migration 001: Initial Core Schema
+
+CREATE TABLE IF NOT EXISTS menu (
+    id SERIAL PRIMARY KEY,
+    name VARCHAR(128) NOT NULL UNIQUE,
+    normalized_name VARCHAR(128) NOT NULL,
+    category VARCHAR(64) NOT NULL,
+    description TEXT,
+    price NUMERIC(10,2),
+    stock INTEGER NOT NULL DEFAULT 0,
+    available INTEGER NOT NULL DEFAULT 0,
+    pending_review INTEGER NOT NULL DEFAULT 0,
+    created_by VARCHAR(64) NOT NULL DEFAULT 'system',
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE IF NOT EXISTS requested_items (
+    id SERIAL PRIMARY KEY,
+    name VARCHAR(128) NOT NULL UNIQUE,
+    normalized_name VARCHAR(128) NOT NULL,
+    category VARCHAR(64),
+    request_count INTEGER NOT NULL DEFAULT 1,
+    status VARCHAR(32) NOT NULL DEFAULT 'PENDING_REVIEW',
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE IF NOT EXISTS carts (
+    id SERIAL PRIMARY KEY,
+    session_id VARCHAR(64) UNIQUE NOT NULL,
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE IF NOT EXISTS cart_items (
+    id SERIAL PRIMARY KEY,
+    cart_id INTEGER NOT NULL REFERENCES carts(id) ON DELETE CASCADE,
+    menu_item_id INTEGER NOT NULL REFERENCES menu(id),
+    quantity INTEGER NOT NULL CHECK (quantity > 0),
+    UNIQUE (cart_id, menu_item_id)
+);
+
+CREATE TABLE IF NOT EXISTS addresses (
+    id SERIAL PRIMARY KEY,
+    session_id VARCHAR(64) NOT NULL,
+    label VARCHAR(64) DEFAULT 'Home',
+    recipient_name VARCHAR(128) NOT NULL,
+    phone_number VARCHAR(32) NOT NULL,
+    address_line VARCHAR(255) NOT NULL,
+    city VARCHAR(128) NOT NULL,
+    state VARCHAR(128) NOT NULL,
+    pincode VARCHAR(32) NOT NULL,
+    is_default INTEGER NOT NULL DEFAULT 0,
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE IF NOT EXISTS orders (
+    id SERIAL PRIMARY KEY,
+    order_id VARCHAR(64) UNIQUE NOT NULL,
+    session_id VARCHAR(64) NOT NULL,
+    total_amount NUMERIC(10,2) NOT NULL,
+    payment_method VARCHAR(64) NOT NULL,
+    recipient_name VARCHAR(128) NOT NULL,
+    phone_number VARCHAR(32) NOT NULL,
+    delivery_address TEXT NOT NULL,
+    status VARCHAR(32) NOT NULL DEFAULT 'PENDING',
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE IF NOT EXISTS order_items (
+    id SERIAL PRIMARY KEY,
+    order_id INTEGER NOT NULL REFERENCES orders(id) ON DELETE CASCADE,
+    menu_item_id INTEGER NOT NULL,
+    item_name VARCHAR(128) NOT NULL,
+    quantity INTEGER NOT NULL,
+    unit_price NUMERIC(10,2) NOT NULL,
+    subtotal NUMERIC(10,2) NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_menu_norm ON menu(normalized_name);
+CREATE INDEX IF NOT EXISTS idx_addresses_sess ON addresses(session_id);
+CREATE INDEX IF NOT EXISTS idx_orders_sess ON orders(session_id);

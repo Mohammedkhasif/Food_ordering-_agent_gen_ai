@@ -1,16 +1,18 @@
-"""Flask thin API layer for Food Ordering AI Agent."""
+"""Flask API layer for Food Ordering AI Agent (with v1 REST APIs & Monitoring)."""
 
 import uuid
 import logging
-from flask import Flask, render_template, request, jsonify, make_response
+from flask import Flask, render_template, request, jsonify, make_response, g
 from langchain_core.messages import HumanMessage, AIMessage, ToolMessage
 
 from config import config, log_safe_config
 from database.seed import seed_database
 from services import cart_service, menu_service, address_service
-from agent.graph import food_ordering_agent, build_graph
-from agent.memory import get_checkpointer
+from agent.graph import food_ordering_agent
 from agent.observability import get_langfuse_handler
+from api.middleware import init_middleware
+from api.monitoring import monitoring_bp
+from api.v1 import menu_v1_bp, cart_v1_bp, orders_v1_bp, addresses_v1_bp, chat_v1_bp
 
 # Configure logging
 logging.basicConfig(
@@ -23,6 +25,17 @@ log_safe_config(logger)
 # Initialize Flask app
 app = Flask(__name__)
 app.secret_key = config.FLASK_SECRET_KEY
+
+# Register middleware
+init_middleware(app)
+
+# Register Monitoring & Domain v1 Blueprints
+app.register_blueprint(monitoring_bp)
+app.register_blueprint(menu_v1_bp)
+app.register_blueprint(cart_v1_bp)
+app.register_blueprint(orders_v1_bp)
+app.register_blueprint(addresses_v1_bp)
+app.register_blueprint(chat_v1_bp)
 
 
 def get_or_set_session_id() -> tuple[str, bool]:
@@ -81,9 +94,14 @@ def chat():
     if not user_message:
         return jsonify({"error": "Message cannot be empty."}), 400
 
+    request_id = getattr(g, "request_id", f"req_{uuid.uuid4()}")
+
     # Build execution config
     callbacks = []
-    langfuse_handler = get_langfuse_handler(session_id=session_id)
+    langfuse_handler = get_langfuse_handler(
+        session_id=session_id,
+        metadata={"request_id": request_id, "session_id": session_id},
+    )
     if langfuse_handler:
         callbacks.append(langfuse_handler)
 
@@ -91,6 +109,7 @@ def chat():
         "configurable": {
             "thread_id": session_id,
             "session_id": session_id,
+            "request_id": request_id,
             "db_path": config.DATABASE_PATH,
         },
         "callbacks": callbacks,
@@ -102,6 +121,8 @@ def chat():
             {
                 "messages": [HumanMessage(content=user_message)],
                 "session_id": session_id,
+                "user_id": session_id,
+                "thread_id": session_id,
             },
             config=run_config,
         )
@@ -120,7 +141,6 @@ def chat():
         # Check latest tool messages to determine structured cards
         for msg in reversed(messages):
             if isinstance(msg, ToolMessage):
-                # Inspect tool output
                 if msg.name in ("add_to_cart", "update_cart", "remove_from_cart", "view_cart"):
                     card_type = "cart"
                     card_data = cart_service.view_cart(session_id=session_id)

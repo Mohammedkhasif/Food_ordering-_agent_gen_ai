@@ -6,11 +6,12 @@ from tools.schemas import success_envelope, error_envelope
 from services import order_service
 
 
-def _get_session_and_db(config: RunnableConfig) -> tuple[str, str | None]:
+def _get_session_and_db(config: RunnableConfig) -> tuple[str, str | None, str | None]:
     configurable = config.get("configurable", {}) if config else {}
     session_id = configurable.get("session_id") or configurable.get("thread_id") or "default_session"
     db_path = configurable.get("db_path")
-    return session_id, db_path
+    idempotency_key = configurable.get("idempotency_key")
+    return session_id, db_path, idempotency_key
 
 
 @tool
@@ -24,7 +25,7 @@ def place_order_tool(
     """Places the order after explicit user confirmation.
     Performs atomic stock validation, snapshots prices, decrements stock, and empties the cart.
     """
-    session_id, db_path = _get_session_and_db(config)
+    session_id, db_path, idempotency_key = _get_session_and_db(config)
     try:
         order = order_service.place_order(
             session_id=session_id,
@@ -32,6 +33,7 @@ def place_order_tool(
             recipient_name=recipient_name,
             phone_number=phone_number,
             delivery_address=delivery_address,
+            idempotency_key=idempotency_key,
             db_path=db_path,
         )
         return success_envelope(order)
@@ -55,7 +57,7 @@ def track_order_tool(
     """Tracks current real-time order status from the database.
     If order_id is omitted, tracks the latest order for the current session.
     """
-    session_id, db_path = _get_session_and_db(config)
+    session_id, db_path, _ = _get_session_and_db(config)
     try:
         order_info = order_service.track_order(
             session_id=session_id, order_id=order_id, db_path=db_path
@@ -72,7 +74,7 @@ def cancel_order_tool(
     order_id: str, config: RunnableConfig = None
 ) -> dict:
     """Cancels an eligible order (PENDING/CONFIRMED) and replenishes stock back to the menu."""
-    session_id, db_path = _get_session_and_db(config)
+    session_id, db_path, _ = _get_session_and_db(config)
     try:
         cancel_res = order_service.cancel_order(
             session_id=session_id, order_id=order_id, db_path=db_path

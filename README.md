@@ -1,6 +1,6 @@
-# Food Ordering AI Agent (Antigravity Edition) 🍛🤖
+# Food Ordering AI Agent — Scalable Production Architecture 🍛🤖
 
-A production-grade, stateful conversational food-ordering agent orchestrated with **LangGraph**, powered by **Groq (Llama-3.3-70B)**, integrated with **Langfuse Observability**, backed by **SQLite** as the authoritative source of truth, and featuring a modern vanilla HTML/CSS/JS frontend.
+A production-grade, modular, horizontally scalable AI food-ordering platform orchestrated with **LangGraph**, powered by **Groq (`openai/gpt-oss-120b`)**, integrated with **Langfuse Observability**, supporting **PostgreSQL & SQLite**, **Redis Caching & Queue**, **Prometheus Metrics**, **v1 REST Domain APIs**, **Docker**, and a responsive web UI.
 
 ---
 
@@ -8,25 +8,27 @@ A production-grade, stateful conversational food-ordering agent orchestrated wit
 
 > **"The agent proposes, the backend disposes."**
 
-- The LLM decides *what the user wants*.
-- The LLM is **never** the source of truth for *price, stock, availability, order IDs, order status, or monetary math*.
-- All business validations, inventory decrements, pricing snapshots, and address verifications are executed deterministically in pure Python service layers inside atomic SQLite transactions.
-- Strict **Unknown-Item Rule (§7)**: Off-menu or unavailable items are never fabricated, never added to the cart, and automatically logged to `requested_items` with a demand counter for admin review.
+- **Clean Architecture**: Strict separation of concerns (`Presentation -> API -> Application/Agent -> Domain/Services -> Repositories -> Infrastructure`).
+- **Zero Hallucinated State**: The LLM is **never** the source of truth for *price, stock, availability, order IDs, order status, or monetary math*.
+- **Idempotency & Concurrency**: Client `Idempotency-Key` headers prevent duplicate order creation on network retries. Transactions use row-level locking (`SELECT ... FOR UPDATE` in PostgreSQL, `BEGIN IMMEDIATE` in SQLite).
+- **Stateless Application Servers**: Zero session or cart state stored in Python process memory; all state is persisted in PostgreSQL/SQLite, Redis, and LangGraph checkpointers.
+- **Strict Unknown-Item Rule (§7)**: Off-menu items are never fabricated, never added to the cart, and automatically logged to `requested_items` with a demand counter.
 
 ---
 
 ## 2. Tech Stack
 
-- **Python**: 3.12+
-- **Orchestration**: LangGraph (StateGraph, tool routing, memory checkpointing)
-- **LLM Abstractions**: LangChain Core, LangChain Groq (`ChatGroq`)
-- **LLM Provider**: Groq (`llama-3.3-70b-versatile`)
-- **Observability**: Langfuse (tracing, token latency, PII-masked session spans)
-- **Database**: SQLite (WAL mode, Foreign Keys ON, schema migrations, performance indexes)
-- **Validation**: Pydantic v2 (strongly typed tool input schemas & standard result envelopes)
-- **API Server**: Flask (thin API layer, session cookie management)
-- **Frontend**: Vanilla HTML5, CSS3, JavaScript (no external framework, responsive UI with structured interactive cards)
-- **Testing**: pytest (isolated temp-file SQLite database fixtures)
+- **Python**: 3.11 / 3.12 / 3.14
+- **Agent Orchestration**: LangGraph (StateGraph, tool execution, persistence checkpointers)
+- **LLM Abstraction**: LangChain Core, LangChain Groq (`ChatGroq`) with model factory & provider routing (`llm/`)
+- **Primary Model**: Groq (`openai/gpt-oss-120b`)
+- **Observability**: Langfuse v4 (distributed trace correlation, request ID propagation, PII masking)
+- **Databases**: SQLite (local development) & PostgreSQL 16+ (production) with repository abstraction (`database/`)
+- **Caching & Jobs**: Redis 7+ (sub-50ms query caching, distributed locking, background worker queue)
+- **Monitoring**: Prometheus operational metrics (`/metrics`) and health probes (`/health/live`, `/health/ready`)
+- **API Server**: Flask with Gunicorn WSGI and modular v1 domain blueprints (`/api/v1/`)
+- **Containerization**: Docker & Docker Compose (`web`, `postgres`, `redis`, `worker`)
+- **Testing**: pytest (33 unit & integration tests), locust / benchmark scripts, and agent evaluation suite (`evals/`)
 
 ---
 
@@ -34,226 +36,136 @@ A production-grade, stateful conversational food-ordering agent orchestrated wit
 
 ```
 food-ordering-ai-agent/
-├── app.py                     # Flask thin API server (GET /, POST /chat, /api/session, /api/menu)
-├── main.py                    # Application launch script
-├── config.py                  # Fail-fast configuration loader & safe secret logger
+├── app.py                     # Flask entrypoint with v1 blueprints, middleware & monitoring
+├── main.py                    # Local server runner
+├── config.py                  # Environment config loader & safe secret logger
 ├── requirements.txt           # Pinned dependency definitions
-├── README.md                  # System documentation & usage guide
-├── .env.example               # Environment variables template
-├── .env                       # Gitignored environment secrets
+├── Dockerfile                 # Container image definition
+├── docker-compose.yml         # Full local topology (App, Postgres, Redis, Worker)
+├── .dockerignore
 ├── .gitignore
+├── .env.example
+│
+├── api/
+│   ├── middleware.py          # Request ID propagation (X-Request-ID) & access logging
+│   ├── monitoring.py          # /health/live, /health/ready, /metrics (Prometheus)
+│   └── v1/
+│       ├── chat.py            # POST /api/v1/chat
+│       ├── menu.py            # GET /api/v1/menu, POST /api/v1/menu/request-item
+│       ├── cart.py            # GET, POST, PUT, DELETE /api/v1/cart
+│       ├── orders.py          # POST /api/v1/orders (Idempotent), GET, Cancel, History
+│       └── addresses.py       # GET, POST, PUT /api/v1/addresses
 │
 ├── agent/
-│   ├── __init__.py
 │   ├── graph.py               # StateGraph compilation & edge routing
-│   ├── state.py               # AgentState TypedDict definition
+│   ├── state.py               # AgentState TypedDict with user_id, session_id, thread_id
 │   ├── nodes.py               # agent_node, tool_node, conditional router
-│   ├── prompts.py             # System prompts & hard guardrails (§12)
+│   ├── prompts.py             # System prompts & hard guardrails
 │   ├── memory.py              # SqliteSaver checkpointer factory
 │   └── observability.py       # Langfuse tracing handler with PII masking
 │
-├── tools/
-│   ├── __init__.py            # Exported tool catalog (ALL_TOOLS)
-│   ├── schemas.py             # Pydantic schemas & standard response envelope helpers
-│   ├── menu_tools.py          # search_menu, get_menu_item, register_requested_item
-│   ├── cart_tools.py          # add_to_cart, view_cart, update_cart, remove_from_cart, clear_cart
-│   ├── address_tools.py       # list_saved_addresses, get_default_address, save_address, set_default_address
-│   ├── checkout_tools.py      # get_checkout_status, set_payment_method
-│   └── order_tools.py         # place_order, track_order, cancel_order
-│
-├── services/
-│   ├── __init__.py
-│   ├── menu_service.py        # Menu search, fuzzy text normalization, unknown-item demand logger
-│   ├── cart_service.py        # Real-time cart calculations, quantity & stock checks
-│   ├── address_service.py     # Address format validation, phone/pincode checks, default toggles
-│   ├── checkout_service.py    # Checkout prerequisite verification & review summaries
-│   └── order_service.py       # Atomic order placement, price snapshotting, tracking & cancellation
-│
 ├── database/
-│   ├── __init__.py
-│   ├── connection.py          # Connection factory, WAL mode, foreign key enforcement
-│   ├── schema.py              # SQLite DDL schema & performance indexes
-│   ├── repository.py          # String normalization & transactional context manager
-│   └── seed.py                # Standalone seed script (13 realistic dishes across 4 categories)
+│   ├── base_repository.py     # BaseRepository abstract interface
+│   ├── sqlite_repository.py   # SQLite concrete implementation
+│   ├── postgres_repository.py # PostgreSQL concrete implementation (row-level locking)
+│   ├── factory.py             # Repository factory (sqlite vs postgres)
+│   ├── schema.py              # DDL schema & table auto-migrations
+│   ├── seed.py                # Database seed script
+│   └── migrations/            # SQL schema migration scripts (001, 002, 003)
 │
-├── data/
-│   └── food_ordering.db       # Primary SQLite database (gitignored)
+├── cache/
+│   ├── base.py                # BaseCache interface
+│   ├── memory_cache.py        # Thread-safe in-memory cache with TTL
+│   ├── redis_cache.py         # Production Redis cache
+│   └── factory.py             # Cache singleton factory
 │
-├── templates/
-│   └── index.html             # Chat UI, session indicator, cart drawer & modal cards
+├── jobs/
+│   ├── tasks.py               # Background job definitions (audit, notifications, analytics)
+│   ├── queue.py               # Background job queue (Redis / ThreadPool)
+│   └── worker.py              # Standalone background worker process
 │
-├── static/
-│   ├── style.css              # Modern responsive CSS styling
-│   └── script.js              # Multi-turn chat logic, dynamic cart drawer, quick action chips
+├── llm/
+│   ├── config.py              # LLM configuration, timeouts, retries
+│   └── factory.py             # Model provider factory
 │
-└── tests/
-    ├── conftest.py            # Isolated temp-file SQLite DB fixture per test
-    ├── test_database.py       # Schema, foreign keys, cascade deletes, WAL mode
-    ├── test_services.py       # Comprehensive unit tests for all 5 services
-    ├── test_tools.py          # Tool invocation & standard envelope tests
-    ├── test_agent.py          # Agent state, routing, and PII masking tests
-    └── test_checkout_flow.py  # End-to-end scripted acceptance dialogues (§14)
+├── services/                  # Pure domain service layer
+│   ├── menu_service.py
+│   ├── cart_service.py
+│   ├── address_service.py
+│   ├── checkout_service.py
+│   └── order_service.py
+│
+├── tools/                     # LangChain tool definitions
+├── templates/ & static/       # Responsive Chat UI & Dynamic Cart Drawer
+├── evals/                     # Agent evaluation suite & benchmark dataset
+├── load-tests/                # Concurrency load testing scripts (Locust / benchmark)
+├── docs/                      # 10 comprehensive System Design Documents
+└── tests/                     # 33 unit, integration, and checkout flow tests
 ```
 
 ---
 
-## 4. Setup & Installation
+## 4. Setup & Running
 
-### Step 1: Clone or Navigate to Directory
+### Local Development (SQLite)
 ```bash
-cd c:/Users/khasif.mohammed/Desktop/Food_oderting_gen_ai_agent
-```
-
-### Step 2: Create & Activate Virtual Environment
-```bash
-python -m venv .venv
-
-# Windows PowerShell:
+# 1. Activate environment
 .venv\Scripts\Activate.ps1
 
-# Linux/macOS:
-source .venv/bin/activate
-```
-
-### Step 3: Install Dependencies
-```bash
+# 2. Install dependencies
 pip install -r requirements.txt
-```
 
-### Step 4: Configure Environment Variables
-Copy `.env.example` to `.env` and configure your API keys:
-```bash
-cp .env.example .env
-```
-
-Edit `.env`:
-```env
-GROQ_API_KEY=your_groq_api_key_here
-GROQ_MODEL=llama-3.3-70b-versatile
-
-LANGFUSE_PUBLIC_KEY=your_langfuse_public_key
-LANGFUSE_SECRET_KEY=your_langfuse_secret_key
-LANGFUSE_HOST=https://cloud.langfuse.com
-
-DATABASE_PATH=data/food_ordering.db
-FLASK_SECRET_KEY=dev_secret_key_change_in_production
-FLASK_ENV=development
-LOG_LEVEL=INFO
-
-CURRENCY_SYMBOL=₹
-DEFAULT_PAYMENT_METHOD=CASH_ON_DELIVERY
-CANCELLABLE_STATUSES=PENDING,CONFIRMED
-```
-
----
-
-## 5. Running the Application
-
-### Initialize Database & Seed Menu
-```bash
+# 3. Seed Database
 python database/seed.py
-```
 
-### Start Application Server
-```bash
+# 4. Start Server
 python main.py
 ```
-Open your browser at **`http://127.0.0.1:5000`**.
+Open **`http://127.0.0.1:5000`** in your browser.
 
 ---
 
-## 6. Running Tests
+### Production Deployment (Docker Compose)
+```bash
+docker-compose up --build -d
+```
+Starts:
+- **`food_ordering_web`**: Flask + Gunicorn WSGI (4 workers) on port 5000
+- **`food_ordering_postgres`**: PostgreSQL 16 on port 5432
+- **`food_ordering_redis`**: Redis 7 on port 6379
+- **`food_ordering_worker`**: Background worker consuming Redis queue
 
-The test suite runs with isolated SQLite databases per test:
+---
+
+## 5. Verification & Testing
+
+### Run Pytest Suite (33 Tests)
 ```bash
 pytest -v
 ```
 
-### Test Coverage Highlights:
-- **`tests/test_database.py`**: Schema integrity, WAL mode, foreign key enforcement, cascade deletions, and normalized name indexing.
-- **`tests/test_services.py`**: Menu search, unknown-item demand counters, cart quantity/stock limits, address validation, atomic `place_order` transactions, and order cancellation stock replenishment.
-- **`tests/test_tools.py`**: Verifies all LangChain tools return standard envelopes (`success`, `data`, `error`) and receive `RunnableConfig`.
-- **`tests/test_agent.py`**: Conditional graph routing, system prompt guardrails, and Langfuse PII masking.
-- **`tests/test_checkout_flow.py`**: End-to-end scripted reproductions of all 4 Acceptance Criteria dialogues (§14).
-
----
-
-## 7. Worked Example Dialogues (Acceptance Criteria §14)
-
-### Dialogue 1: Happy Path
-```
-User: Order a chicken biryani
-Agent: Your cart — Chicken Biryani × 1 — ₹250.00. Total: ₹250.00.
-       Place the order now, add anything else, or make changes?
-User: yes
-Agent: Cash on Delivery is selected by default. Continue with COD?
-User: yes
-Agent: I found your saved delivery address. Use it, or add a new one?
-User: use saved address
-Agent: [Order Summary] Chicken Biryani × 1 — Total ₹250.00 — COD — [address]
-       Place the order?
-User: yes
-Agent: Order confirmed! Order ID: ORD-20260821-AB12. Total ₹250.00. Status: CONFIRMED.
+### Run Concurrency Load Benchmark
+```bash
+python load-tests/benchmark.py
 ```
 
-### Dialogue 2: Unknown Item
-```
-User: Order chicken shawarma
-Agent: Chicken Shawarma is currently unavailable and isn't part of our active menu.
-       I've logged the request for future review. It was not added to your cart.
-```
-
-### Dialogue 3: Mixed Available / Unavailable Order
-```
-User: 2 chicken burgers, 1 coke and 1 chicken shawarma
-Agent: Added to your cart: 2 × Chicken Burger, 1 × Coke.
-       Chicken Shawarma is currently unavailable, so it wasn't added.
-       Total: ₹350.00
-```
-
-### Dialogue 4: Multi-item Cart Edit in One Turn
-```
-User: Make the burgers 3 and remove the coke.
-Agent: Updated: 3 × Chicken Burger. Coke removed. Total: ₹450.00
+### Run Agent Evaluation Benchmark
+```bash
+python evals/evaluator.py
 ```
 
 ---
 
-## 8. Definition of Done Checklist
-
-| Feature | Status | Verification |
-| :--- | :---: | :--- |
-| **Natural-language ordering, multi-item, quantity understanding** | ✅ Done | `test_checkout_flow.py` |
-| **Cart add/update/remove, real-time computed totals** | ✅ Done | `test_services.py::test_cart_operations` |
-| **Unknown-item detection, logged not fabricated, never added to cart** | ✅ Done | `test_services.py::test_register_requested_item_rule` |
-| **Repeat-request demand counter** | ✅ Done | `requested_items` counter increment verified |
-| **Stock + availability validation enforced in Python, not just prompt** | ✅ Done | `test_services.py::test_cart_stock_validation` |
-| **Saved + new addresses, default address flow** | ✅ Done | `test_services.py::test_address_management` |
-| **COD default with explicit confirmation, payment selection** | ✅ Done | `test_checkout_flow.py` |
-| **Full checkout state machine via LangGraph orchestration** | ✅ Done | `agent/graph.py` & `agent/nodes.py` |
-| **`place_order` is transactional with rollback on failure** | ✅ Done | `test_services.py::test_place_order_rollback_on_failure` |
-| **Order IDs generated in Python, never by LLM** | ✅ Done | `ORD-YYYYMMDD-XXXX` in `order_service.py` |
-| **`track_order` reflects real DB status only** | ✅ Done | `test_services.py::test_place_order_transaction_and_stock_decrement` |
-| **`cancel_order` respects cancellable-status rules & restores stock** | ✅ Done | `test_services.py::test_order_cancellation_and_stock_restoration` |
-| **Session isolation (no cross-session data leakage)** | ✅ Done | Session-scoped cookies & `thread_id` injection |
-| **Langfuse traces for every conversation turn, no secrets logged** | ✅ Done | `agent/observability.py` |
-| **Passing pytest suite covering services, tools, and end-to-end dialogues** | ✅ Done | **26 / 26 tests passing** |
-| **README complete and independently reproducible** | ✅ Done | Complete top-to-bottom guide |
-
----
-
-## 9. Known Limitations (v1)
-
-- **Session Isolation vs. User Authentication**: In v1, sessions are keyed by an opaque, cryptographically random `session_id` stored in an `HttpOnly` cookie. User accounts and passwords are not implemented in v1.
-- **Payment Gateway**: Orders support Cash on Delivery (COD) and simulate payment selection; external payment gateways (e.g. Razorpay/Stripe) are reserved for v2.
-
----
-
-## 10. Future Extensions
-
-- Multi-restaurant and multi-outlet menu catalogs
-- Real payment gateway webhook integration (UPI / Cards / Net Banking)
-- Delivery partner tracking API & driver geofencing
-- AI-powered personalized dish recommendations based on past order history
-- Admin dashboard for approving / reviewing off-menu `requested_items`
-- Voice ordering & WhatsApp integration
+## 6. System Design Documentation (`docs/`)
+Comprehensive architectural documents are available in the [`docs/`](file:///c:/Users/khasif.mohammed/Desktop/Food_oderting_gen_ai_agent/docs/) folder:
+- [`docs/CURRENT_STATE.md`](file:///c:/Users/khasif.mohammed/Desktop/Food_oderting_gen_ai_agent/docs/CURRENT_STATE.md): Baseline audit and architectural gaps
+- [`docs/SYSTEM_DESIGN.md`](file:///c:/Users/khasif.mohammed/Desktop/Food_oderting_gen_ai_agent/docs/SYSTEM_DESIGN.md): Target modular monolith system architecture
+- [`docs/ARCHITECTURE_DECISIONS.md`](file:///c:/Users/khasif.mohammed/Desktop/Food_oderting_gen_ai_agent/docs/ARCHITECTURE_DECISIONS.md): Formal Architecture Decision Records (ADRs)
+- [`docs/DATA_MODEL.md`](file:///c:/Users/khasif.mohammed/Desktop/Food_oderting_gen_ai_agent/docs/DATA_MODEL.md): ER schema and indexing strategy
+- [`docs/API_DESIGN.md`](file:///c:/Users/khasif.mohammed/Desktop/Food_oderting_gen_ai_agent/docs/API_DESIGN.md): REST v1 API catalog & envelope specifications
+- [`docs/AGENT_DESIGN.md`](file:///c:/Users/khasif.mohammed/Desktop/Food_oderting_gen_ai_agent/docs/AGENT_DESIGN.md): LangGraph state lifecycle and tool authorizations
+- [`docs/SCALABILITY_PLAN.md`](file:///c:/Users/khasif.mohammed/Desktop/Food_oderting_gen_ai_agent/docs/SCALABILITY_PLAN.md): Horizontal scaling, caching matrix, and concurrency safety
+- [`docs/SECURITY_DESIGN.md`](file:///c:/Users/khasif.mohammed/Desktop/Food_oderting_gen_ai_agent/docs/SECURITY_DESIGN.md): Threat modeling, prompt injection defense, and PII masking
+- [`docs/OBSERVABILITY.md`](file:///c:/Users/khasif.mohammed/Desktop/Food_oderting_gen_ai_agent/docs/OBSERVABILITY.md): Structured logs, Prometheus metrics, and Langfuse tracing
+- [`docs/DEPLOYMENT.md`](file:///c:/Users/khasif.mohammed/Desktop/Food_oderting_gen_ai_agent/docs/DEPLOYMENT.md): WSGI Gunicorn, Docker, and environment topologies
+- [`docs/FAILURE_MODES.md`](file:///c:/Users/khasif.mohammed/Desktop/Food_oderting_gen_ai_agent/docs/FAILURE_MODES.md): Failure Modes and Effects Analysis (FMEA)

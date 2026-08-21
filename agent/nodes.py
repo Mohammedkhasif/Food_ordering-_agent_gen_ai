@@ -2,21 +2,16 @@
 
 from langchain_core.messages import SystemMessage, AIMessage
 from langchain_core.runnables import RunnableConfig
-from langchain_groq import ChatGroq
 from langgraph.prebuilt import ToolNode
-from config import config
 from agent.state import AgentState
 from agent.prompts import SYSTEM_PROMPT
 from tools import ALL_TOOLS
+from llm.factory import get_chat_model
 
 
 def get_llm():
-    """Initializes the Groq LLM client."""
-    return ChatGroq(
-        model=config.GROQ_MODEL,
-        api_key=config.GROQ_API_KEY,
-        temperature=0.0,
-    )
+    """Returns configured Chat LLM from factory."""
+    return get_chat_model()
 
 
 # Prebuilt ToolNode executing bound tools
