@@ -20,7 +20,7 @@ load_dotenv(dotenv_path=ENV_PATH)
 class AppConfig:
     # Groq LLM
     GROQ_API_KEY: str
-    GROQ_MODEL: str = "llama-3.3-70b-versatile"
+    GROQ_MODEL: str = "openai/gpt-oss-120b"
 
     # Langfuse Observability
     LANGFUSE_PUBLIC_KEY: str | None = None
@@ -58,7 +58,7 @@ def load_config() -> AppConfig:
     if not groq_api_key:
         groq_api_key = "dummy_groq_key_for_testing"
 
-    groq_model = os.getenv("GROQ_MODEL", "llama-3.3-70b-versatile").strip()
+    groq_model = os.getenv("GROQ_MODEL", "openai/gpt-oss-120b").strip()
     langfuse_public = os.getenv("LANGFUSE_PUBLIC_KEY", "").strip() or None
     langfuse_secret = os.getenv("LANGFUSE_SECRET_KEY", "").strip() or None
     langfuse_host = os.getenv("LANGFUSE_HOST", "https://cloud.langfuse.com").strip()
