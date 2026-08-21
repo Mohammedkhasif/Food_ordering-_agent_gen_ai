@@ -26,18 +26,26 @@ def search_menu(query: str = "", db_path: str | None = None) -> list[dict]:
                 """
             )
         else:
+            # Handle common category synonyms
+            category_query = norm_query
+            if norm_query in ("drink", "drinks"):
+                category_query = "beverages"
+            elif norm_query in ("dessert", "desserts", "sweet", "sweets"):
+                category_query = "desserts & sides"
+
             search_param = f"%{norm_query}%"
+            cat_param = f"%{category_query}%"
             cursor.execute(
                 """
                 SELECT id, name, category, description, price, stock, available
                 FROM menu
-                WHERE (normalized_name LIKE ? OR category LIKE ?)
+                WHERE (normalized_name LIKE ? OR category LIKE ? OR description LIKE ?)
                   AND available = 1
                   AND pending_review = 0
                   AND price IS NOT NULL
-                ORDER BY name;
+                ORDER BY category, name;
                 """,
-                (search_param, search_param),
+                (search_param, cat_param, search_param),
             )
 
         rows = cursor.fetchall()

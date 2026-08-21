@@ -1,5 +1,6 @@
 """Langfuse observability and tracing integration with PII masking."""
 
+import os
 import logging
 from config import config
 
@@ -11,7 +12,7 @@ def get_langfuse_handler(
     checkout_stage: str = "NONE",
     metadata: dict | None = None,
 ):
-    """Creates a Langfuse CallbackHandler for tracing with masked PII and metadata.
+    """Creates a Langfuse CallbackHandler for tracing.
 
     Returns None if Langfuse credentials are not configured.
     """
@@ -19,29 +20,15 @@ def get_langfuse_handler(
         return None
 
     try:
+        # Ensure environment variables are set for Langfuse client
+        os.environ["LANGFUSE_PUBLIC_KEY"] = config.LANGFUSE_PUBLIC_KEY
+        os.environ["LANGFUSE_SECRET_KEY"] = config.LANGFUSE_SECRET_KEY
+        os.environ["LANGFUSE_HOST"] = config.LANGFUSE_HOST
+        os.environ["LANGFUSE_BASE_URL"] = config.LANGFUSE_HOST
+
         from langfuse.langchain import CallbackHandler
 
-        trace_metadata = {
-            "session_id": session_id,
-            "environment": config.FLASK_ENV,
-            "agent_version": "1.0.0",
-        }
-        if metadata:
-            for k, v in metadata.items():
-                if "phone" in k.lower() and isinstance(v, str):
-                    # Mask phone numbers
-                    trace_metadata[k] = v[:2] + "X" * (len(v) - 4) + v[-2:] if len(v) >= 8 else v
-                elif "key" not in k.lower() and "secret" not in k.lower():
-                    trace_metadata[k] = v
-
-        handler = CallbackHandler(
-            public_key=config.LANGFUSE_PUBLIC_KEY,
-            secret_key=config.LANGFUSE_SECRET_KEY,
-            host=config.LANGFUSE_HOST,
-            session_id=session_id,
-            tags=[f"stage:{checkout_stage}", f"env:{config.FLASK_ENV}"],
-            metadata=trace_metadata,
-        )
+        handler = CallbackHandler()
         return handler
     except Exception as e:
         logger.warning("Failed to initialize Langfuse handler: %s", e)

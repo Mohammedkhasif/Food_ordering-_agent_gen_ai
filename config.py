@@ -61,7 +61,11 @@ def load_config() -> AppConfig:
     groq_model = os.getenv("GROQ_MODEL", "openai/gpt-oss-120b").strip()
     langfuse_public = os.getenv("LANGFUSE_PUBLIC_KEY", "").strip() or None
     langfuse_secret = os.getenv("LANGFUSE_SECRET_KEY", "").strip() or None
-    langfuse_host = os.getenv("LANGFUSE_HOST", "https://cloud.langfuse.com").strip()
+    langfuse_host = (
+        os.getenv("LANGFUSE_HOST", "").strip()
+        or os.getenv("LANGFUSE_BASE_URL", "").strip()
+        or "https://cloud.langfuse.com"
+    )
 
     db_path_env = os.getenv("DATABASE_PATH", "data/food_ordering.db").strip()
     if os.path.isabs(db_path_env):
