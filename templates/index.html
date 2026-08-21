@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Biryani & Grill — AI Food Ordering Agent</title>
+    <link rel="stylesheet" href="/static/style.css">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+</head>
+<body>
+    <div class="app-container">
+        <!-- Header -->
+        <header class="app-header">
+            <div class="brand">
+                <div class="brand-icon">🍛</div>
+                <div class="brand-info">
+                    <h1>Biryani & Grill AI</h1>
+                    <span class="status-indicator"><span class="pulse-dot"></span> Online Assistant</span>
+                </div>
+            </div>
+
+            <div class="header-actions">
+                <div class="session-badge" title="Active Session ID">
+                    <span class="session-label">Session:</span>
+                    <span id="session-id-display">{{ session_id[:8] }}...</span>
+                </div>
+                <button id="cart-toggle-btn" class="cart-pill-btn" onclick="toggleCartDrawer()">
+                    <span class="cart-icon">🛒</span>
+                    <span id="header-cart-count" class="cart-count">0</span>
+                    <span id="header-cart-total" class="cart-total">₹0.00</span>
+                </button>
+            </div>
+        </header>
+
+        <!-- Main Chat Area -->
+        <main class="chat-wrapper">
+            <div id="chat-messages" class="chat-messages">
+                <div class="message assistant-message welcome-message">
+                    <div class="avatar">🤖</div>
+                    <div class="message-content">
+                        <p><strong>Welcome to Biryani & Grill!</strong> 👋</p>
+                        <p>I am your AI Food Ordering Assistant. I can help you explore our menu, add items to your cart, collect your delivery details, and place your order seamlessly.</p>
+                        <div class="quick-prompts">
+                            <span class="prompt-chip" onclick="sendQuickPrompt('What is on the menu?')">📋 Show Menu</span>
+                            <span class="prompt-chip" onclick="sendQuickPrompt('Order a chicken biryani')">🍗 Order Chicken Biryani</span>
+                            <span class="prompt-chip" onclick="sendQuickPrompt('2 chicken burgers, 1 coke and 1 shawarma')">🍔 Mixed Order</span>
+                            <span class="prompt-chip" onclick="sendQuickPrompt('Track my order')">🚚 Track Order</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Typing Indicator -->
+            <div id="typing-indicator" class="typing-indicator" style="display: none;">
+                <div class="avatar">🤖</div>
+                <div class="dots">
+                    <span></span><span></span><span></span>
+                </div>
+            </div>
+
+            <!-- Input Bar -->
+            <footer class="chat-input-container">
+                <form id="chat-form" onsubmit="handleFormSubmit(event)">
+                    <input 
+                        type="text" 
+                        id="user-input" 
+                        placeholder="Type your order e.g. 'Order 2 chicken biryanis and 1 coke'..." 
+                        autocomplete="off"
+                        required
+                    />
+                    <button type="submit" id="send-btn" class="send-btn">
+                        <span>Send</span>
+                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                            <line x1="22" y1="2" x2="11" y2="13"></line>
+                            <polygon points="22 2 15 22 11 13 2 9 22 2"></polygon>
+                        </svg>
+                    </button>
+                </form>
+            </footer>
+        </main>
+
+        <!-- Cart Drawer Sidebar -->
+        <aside id="cart-drawer" class="cart-drawer">
+            <div class="cart-drawer-header">
+                <h3>🛒 Your Cart</h3>
+                <button class="close-drawer-btn" onclick="toggleCartDrawer()">✕</button>
+            </div>
+            <div id="drawer-cart-content" class="cart-drawer-body">
+                <p class="empty-cart-text">Your cart is currently empty.</p>
+            </div>
+            <div id="drawer-cart-footer" class="cart-drawer-footer" style="display: none;">
+                <div class="drawer-total-row">
+                    <span>Subtotal</span>
+                    <strong id="drawer-subtotal">₹0.00</strong>
+                </div>
+                <button class="checkout-now-btn" onclick="sendQuickPrompt('Proceed to checkout')">
+                    Proceed to Checkout →
+                </button>
+            </div>
+        </aside>
+    </div>
+
+    <script src="/static/script.js"></script>
+</body>
+</html>
